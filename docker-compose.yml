@@ -1,7 +1,6 @@
 services:
   homestead-server:
-    build:
-      context: .
+    # build: .
     image: dkge/homestead-docker:latest
     restart: unless-stopped
     ports:

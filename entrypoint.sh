@@ -290,6 +290,7 @@ reset_fabric_runtime() {
         "$SERVER_DIR/versions"
     rm -f \
         "$SERVER_DIR"/fabric-installer-*.jar \
+        "$SERVER_DIR"/fabric-server-mc.*-loader.*-launcher.*.jar \
         "$SERVER_DIR/fabric-server-launch.jar" \
         "$SERVER_DIR/fabric-server-launcher.properties" \
         "$SERVER_DIR/server.jar" \
@@ -335,6 +336,32 @@ clear_server_for_restore() {
         rm -rf "$path"
     done
     shopt -u nullglob dotglob
+}
+
+select_launcher() {
+    local pack_dir="$1"
+    local bundled_launchers=()
+
+    shopt -s nullglob
+    bundled_launchers=("$pack_dir"/fabric-server-mc.*-loader.*-launcher.*.jar)
+    shopt -u nullglob
+
+    if (( ${#bundled_launchers[@]} > 0 )); then
+        if (( ${#bundled_launchers[@]} != 1 )) || [[ ! -f "${bundled_launchers[0]}" ]]; then
+            error "Expected exactly one bundled Fabric server launcher"
+            return 1
+        fi
+        if [[ ! -f "$pack_dir/user_jvm_args.txt" ]]; then
+            error "Bundled Fabric server launcher requires user_jvm_args.txt"
+            return 1
+        fi
+        printf '%s\n' "${bundled_launchers[0]}"
+    elif [[ -f "$pack_dir/variables.txt" ]]; then
+        printf '%s\n' "$pack_dir/fabric-server-launch.jar"
+    else
+        error "Server pack is missing variables.txt and a bundled Fabric server launcher"
+        return 1
+    fi
 }
 
 load_pack_variables() {
@@ -403,11 +430,16 @@ install_fabric_if_needed() {
 }
 
 configure_java_args() {
+    local args_file="${1:-}"
     local configured_args="${JAVA_ARGS:-}"
     local argument memory_value memory_unit
     local parsed=() filtered=()
 
-    read -r -a parsed <<< "$configured_args"
+    if [[ -n "$args_file" ]]; then
+        parsed=("@$args_file")
+    else
+        read -r -a parsed <<< "$configured_args"
+    fi
     if [[ -n "$MEMORY_OVERRIDE" ]]; then
         MEMORY_OVERRIDE=$(printf '%s' "$MEMORY_OVERRIDE" | tr '[:lower:]' '[:upper:]')
         [[ "$MEMORY_OVERRIDE" =~ ^([1-9][0-9]*)([MG])$ ]] || {
@@ -429,7 +461,8 @@ configure_java_args() {
         for argument in "${parsed[@]}"; do
             [[ "$argument" == -Xmx* || "$argument" == -Xms* ]] || filtered+=("$argument")
         done
-        JAVA_ARG_ARRAY=("-Xmx${MEMORY_OVERRIDE}" "-Xms${MEMORY_OVERRIDE}" "${filtered[@]}")
+        # JVM options from an argument file must come before Docker's heap override.
+        JAVA_ARG_ARRAY=("${filtered[@]}" "-Xmx${MEMORY_OVERRIDE}" "-Xms${MEMORY_OVERRIDE}")
         log "Overriding memory to ${MEMORY_OVERRIDE}"
     else
         JAVA_ARG_ARRAY=("${parsed[@]}")
@@ -477,6 +510,7 @@ if [[ -n "$RESTORE_BACKUP" ]]; then
         if ! RESTORE_SOURCE=$(unzip_pack "$RESTORE_ARCHIVE"); then
             exit 1
         fi
+        select_launcher "$RESTORE_SOURCE" >/dev/null
         [[ -n "$CURRENT_VERSION" ]] && create_backup "$CURRENT_VERSION" "pre-restore"
 
         log "RESTORE: $RESTORE_BACKUP"
@@ -517,6 +551,7 @@ else
         if ! PACK_SOURCE=$(unzip_pack "$SERVERPACK_ZIP"); then
             exit 1
         fi
+        select_launcher "$PACK_SOURCE" >/dev/null
         UPDATE_REASON="fresh-install"
         if [[ -n "$CURRENT_VERSION" ]]; then
             if [[ "$CURRENT_VERSION" == "$NEW_VERSION" ]]; then
@@ -534,6 +569,7 @@ else
             preserve_files
             remove_pack_managed_content
             reset_fabric_runtime
+            rm -f "$SERVER_DIR/variables.txt" "$SERVER_DIR/user_jvm_args.txt"
         else
             log "FRESH INSTALL: $NEW_VERSION"
         fi
@@ -548,9 +584,15 @@ else
     fi
 fi
 
-load_pack_variables
-configure_java_args
-install_fabric_if_needed
+LAUNCHER_JAR=$(select_launcher "$SERVER_DIR")
+if [[ "$LAUNCHER_JAR" == "$SERVER_DIR/fabric-server-launch.jar" ]]; then
+    load_pack_variables
+    configure_java_args
+    install_fabric_if_needed
+else
+    log "Using bundled Fabric server launcher: $(basename "$LAUNCHER_JAR")"
+    configure_java_args "$SERVER_DIR/user_jvm_args.txt"
+fi
 
 if [[ "$EULA" == "true" ]]; then
     echo "eula=true" > "$SERVER_DIR/eula.txt"
@@ -559,12 +601,23 @@ elif ! grep -q '^eula=true$' "$SERVER_DIR/eula.txt" 2>/dev/null; then
     exit 1
 fi
 
+if [[ "$LAUNCHER_JAR" != "$SERVER_DIR/fabric-server-launch.jar" && ! -e "$SERVER_DIR/server.properties" ]]; then
+    # Match the bundled startserver.sh defaults for a new server.
+    cat > "$SERVER_DIR/server.properties" <<EOF
+motd=Homestead $CURRENT_VERSION
+allow-flight=true
+max-tick-time=180000
+simulation-distance=6
+view-distance=10
+EOF
+fi
+
 log "Starting Minecraft server..."
 log "Java Args: ${JAVA_ARG_ARRAY[*]}"
 log "Additional Args: ${ADDITIONAL_ARG_ARRAY[*]:-}"
 
 "$JAVA_BIN" "${JAVA_ARG_ARRAY[@]}" "${ADDITIONAL_ARG_ARRAY[@]}" \
-    -jar "$SERVER_DIR/fabric-server-launch.jar" nogui &
+    -jar "$LAUNCHER_JAR" nogui &
 SERVER_PID=$!
 
 if wait "$SERVER_PID"; then

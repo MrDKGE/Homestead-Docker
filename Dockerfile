@@ -44,7 +44,7 @@ ENV MEMORY="6G" \
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5m --retries=3 \
-    CMD pgrep -f "fabric-server-launch.jar" > /dev/null || exit 1
+    CMD pgrep -f -- ' -jar .*/fabric-server-(launch|mc\.[^[:space:]]+)\.jar nogui$' > /dev/null || exit 1
 
 # Volumes
 VOLUME ["/server", "/serverpack"]

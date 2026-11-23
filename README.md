@@ -4,7 +4,7 @@
 [![Docker Image Version](https://img.shields.io/docker/v/dkge/homestead-docker?logo=docker&label=Docker%20Hub)](https://hub.docker.com/r/dkge/homestead-docker)
 [![Docker Pulls](https://img.shields.io/docker/pulls/dkge/homestead-docker?logo=docker&label=Pulls)](https://hub.docker.com/r/dkge/homestead-docker)
 
-Run the Homestead modded Minecraft server with Docker. Java and the Fabric runtime are installed inside the image.
+Run the Homestead modded Minecraft server with Docker. The image provides Java. The entrypoint uses the Fabric launcher bundled with Homestead 2.0.1 or installs Fabric on first startup for older packs such as 1.3.7.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ Run the Homestead modded Minecraft server with Docker. Java and the Fabric runti
 3. Start the server:
 
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
 
 4. Follow startup until Minecraft reports `Done`:
@@ -30,7 +30,7 @@ Run the Homestead modded Minecraft server with Docker. Java and the Fabric runti
 
 5. Connect to `localhost:25565`.
 
-The first startup downloads Minecraft and Fabric and can take several minutes.
+The first startup downloads Minecraft and any required Fabric files and can take several minutes.
 
 ### Optional automatic server-pack download
 
@@ -92,7 +92,7 @@ environment:
   EULA: "true"
 ```
 
-`MEMORY` accepts whole-number values such as `8192M`, `8G`, `10G`, or `12G`, with a minimum of 2 GB. Leave enough memory for Docker and the host operating system.
+`MEMORY` accepts whole-number values such as `8192M`, `8G`, `10G`, or `12G`, with a minimum of 2 GB. It overrides the heap sizes in the pack's JVM settings. Leave enough memory for Docker and the host operating system.
 
 Setting `EULA=true` records acceptance of the [Minecraft EULA](https://www.minecraft.net/eula).
 
