@@ -56,7 +56,7 @@ docker compose down           # Remove the container and network; data remains
 
 ## Updating Homestead
 
-**Upgrading from 1.x to 2.x?** Before upgrading, move all items out of Storage Drawers and Iron Chests: Restocked into storage that still exists in 2.x, such as Sophisticated Storage. Both mods were removed in 2.0, and items left in those blocks are lost when the world first loads in 2.x. See the [official Homestead 2.0 upgrade notes](https://cozystudios.org/blog/homestead-2-0-update/).
+**Upgrading from 1.x to 2.x?** Before upgrading, move all items out of Storage Drawers and Iron Chests: Restocked into storage that still exists in 2.x, such as Sophisticated Storage, and remove any enchantments you want to keep from Eldritch End gear. These three mods were removed in 2.0. Items left in the old storage blocks and all Eldritch End blocks and items, including equipped gear, are lost when the world first loads in 2.x. See the [official Homestead 2.0 upgrade notes](https://cozystudios.org/blog/homestead-2-0-update/).
 
 1. Keep the old pack ZIP in `zip/` and add the newer server-pack ZIP.
 2. Restart with `docker compose restart`.
